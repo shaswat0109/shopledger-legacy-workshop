@@ -40,8 +40,10 @@ router.post('/orders', function (req, res) {
     if (!p) {
       return res.status(400).json({ error: 'Unknown product ID ' + body.items[i].id });
     }
-    var q = parseInt(body.items[i].qty, 10);
-    if (!q || q < 1) q = 1;
+    var q = Number(body.items[i].qty);
+    if (!isFinite(q) || q < 1 || Math.floor(q) !== q) {
+      return res.status(400).json({ error: 'Quantity must be a positive whole number' });
+    }
 
     // Note: hsn is stored on line items; tax slab is resolved via lib/tax.js
     items.push({
@@ -69,8 +71,17 @@ router.post('/orders', function (req, res) {
   }
 
   var totals = pricing.computeTotals(items, rawCoupon);
-  var paymentMode = (body.paymentMode || 'cash').toLowerCase();
-  var customerName = (body.customer || '').trim() || 'Walk-in';
+  var paymentMode = String(body.paymentMode || 'cash').toLowerCase();
+  if (['cash', 'upi', 'khata'].indexOf(paymentMode) === -1) {
+    return res.status(400).json({ error: 'Payment mode must be cash, upi, or khata' });
+  }
+
+  var orderStatus = body.status || 'completed';
+  if (['completed', 'pending'].indexOf(orderStatus) === -1) {
+    return res.status(400).json({ error: 'Order status must be completed or pending' });
+  }
+
+  var customerName = String(body.customer || '').trim() || 'Walk-in';
   var customerId = body.customerId ? Number(body.customerId) : null;
 
   if (customerId) {
@@ -96,7 +107,7 @@ router.post('/orders', function (req, res) {
     customer: customerName,
     customerId: customerId,
     paymentMode: paymentMode,
-    status: body.status || 'completed',
+    status: orderStatus,
     items: items,
     coupon: rawCoupon,
     subtotal: totals.subtotal,
